@@ -14,7 +14,7 @@ const ORIGINS = new Set(["https://aryan-arya05.github.io", "https://sales.mulmul
 const RPCS = new Set(["dashboard_inward_stores", "dashboard_inwards", "dashboard_period", "dashboard_period_daily", "dashboard_products",
   "dashboard_stock_aging", "dashboard_stock_aging_detail", "dashboard_stock_intransit", "dashboard_stock_transfers",
   "dashboard_store_totals", "dashboard_stores", "dashboard_weekly", "dashboard_dist_overview_cached", "dashboard_dist_plan",
-  "dashboard_store", "dashboard_store_matrix", "dashboard_sku_store_matrix", "dashboard_sets", "dashboard_set_fill", "dashboard_stock_transfer_skus"]);
+  "dashboard_store", "dashboard_store_matrix", "dashboard_sku_store_matrix", "dashboard_sets", "dashboard_set_fill", "dashboard_stock_transfer_skus", "dashboard_activity_list"]);
 const VIEWS = new Set(["v_daily_style_colour", "v_size_style_colour", "v_stock_sku", "v_store_style_colour", "v_weekly_style_colour",
   "v_replenishment_formula", "v_launch_summary", "sync_state", "settings"]);
 const SNAPS = new Set(["launches", "products", "replenishment", "store_totals", "sync", "weekly"]);
@@ -55,6 +55,28 @@ async function mayOpen(token: string): Promise<"yes" | "no" | "signin"> {
 
 const svc = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
 
+// Who is calling: read the email/sub claims from the Threads token (already validated by can_open_dashboard above).
+function whoIs(token: string): { email: string | null; id: string | null } {
+  try {
+    const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return { email: p.email ?? p.user_metadata?.email ?? null, id: p.sub ?? null };
+  } catch { return { email: null, id: null }; }
+}
+// Activity log: every data request and every explicit page event, with who / what / when. Fire-and-forget.
+const SKIP_LOG = new Set(["whoami"]);
+function logActivity(row: Record<string, unknown>) {
+  fetch(`${SB_URL}/rest/v1/dashboard_activity`, { method: "POST", headers: { ...svc, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(row) })
+    .then(r => r.body?.cancel()).catch(() => {});
+}
+// Keep only small, meaningful bits of the arguments (no bulky payloads).
+function brief(a: unknown): unknown {
+  if (a == null) return null;
+  if (Array.isArray(a)) return a.length > 12 ? { count: a.length, first: a.slice(0, 5) } : a;
+  if (typeof a === "object") { const o: Record<string, unknown> = {}; for (const [k, v] of Object.entries(a as Record<string, unknown>)) o[k] = brief(v); return o; }
+  if (typeof a === "string") return a.length > 300 ? a.slice(0, 300) + "…" : a;
+  return a;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
   if (req.method !== "POST") return reply(req, 405, { error: "POST only" });
@@ -68,14 +90,24 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return reply(req, 400, { error: "Body must be JSON" }); }
   const op = String(b.op ?? "");
+  const me = whoIs(token); const t0 = Date.now(); const origin = req.headers.get("origin") ?? null;
+  const log = (action: string, name: string | null, detail: unknown, ok = true) =>
+    logActivity({ user_email: me.email, user_id: me.id, action, name, detail: brief(detail), ms: Date.now() - t0, ok, origin });
   try {
     if (op === "whoami") return reply(req, 200, { ok: true });
+
+    if (op === "log") {   // explicit page events: tab opened, export, filter applied, drawer opened
+      const ev = String(b.event ?? "").slice(0, 60); if (!ev) return reply(req, 400, { error: "event required" });
+      log(ev, b.name ? String(b.name).slice(0, 120) : null, b.detail);
+      return reply(req, 200, { ok: true });
+    }
 
     if (op === "rpc") {
       const name = String(b.name ?? "");
       if (!RPCS.has(name)) return reply(req, 400, { error: "Unknown request" });
       const r = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, { method: "POST", headers: { ...svc, "Content-Type": "application/json" }, body: JSON.stringify(b.args ?? {}) });
-      return reply(req, r.status, await r.text());
+      const text = await r.text(); log("query", name, b.args ?? {}, r.ok);
+      return reply(req, r.status, text);
     }
 
     if (op === "rest") {
@@ -85,7 +117,8 @@ Deno.serve(async (req) => {
       const h: Record<string, string> = { ...svc };
       if (typeof b.range === "string" && /^\d+-\d+$/.test(b.range)) { h.Range = b.range; h.Prefer = "count=none"; }
       const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: h });
-      return reply(req, r.status === 206 ? 200 : r.status, await r.text());
+      const text = await r.text(); if (!/^(sync_state|settings)\b/.test(view)) log("read", view, { path: path.slice(0, 200) }, r.ok);
+      return reply(req, r.status === 206 ? 200 : r.status, text);
     }
 
     if (op === "snap") {
@@ -93,12 +126,14 @@ Deno.serve(async (req) => {
       if (!SNAPS.has(name)) return reply(req, 400, { error: "Unknown request" });
       const r = await fetch(`${SB_URL}/storage/v1/object/dashboard/${name}.json`, { headers: svc });
       if (!r.ok) { await r.body?.cancel(); return reply(req, 404, { error: "No snapshot" }); }
-      return reply(req, 200, await r.text());
+      const text = await r.text(); if (name !== "sync") log("load", name, null);
+      return reply(req, 200, text);
     }
 
     if (op === "ask") {
       const r = await fetch(`${SB_URL}/functions/v1/ask-sales`, { method: "POST", headers: { ...svc, "Content-Type": "application/json" }, body: JSON.stringify(b.payload ?? {}) });
-      return reply(req, r.status, await r.text());
+      const text = await r.text(); log("ask", null, { question: (b.payload as Record<string, unknown>)?.question ?? (b.payload as Record<string, unknown>)?.q ?? null }, r.ok);
+      return reply(req, r.status, text);
     }
     return reply(req, 400, { error: "Unknown request" });
   } catch (e) {

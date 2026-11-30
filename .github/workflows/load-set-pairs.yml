@@ -1,0 +1,17 @@
+name: load-set-pairs
+on:
+  workflow_dispatch:
+  push:
+    paths: ["data/set_pairs_sheet.csv"]
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/load-set-pairs-sheet.mjs
+        env:
+          SUPABASE_URL: https://idhtjxirqvaensqhozdc.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

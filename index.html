@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f2a44">
+<meta name="theme-color" content="#282828">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mulmul Stock">
@@ -12,24 +12,34 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<script>
+/* Light or dark, if this person chose one with the Theme button; otherwise the page follows the phone. */
+(function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}})();
+</script>
 <style>
 /* Layout: one column, sticky search bar, result cards grouped by bucket. Built for a 5–6" phone held in one hand. */
 :root{
-  --bg:#f6f5f1; --card:#ffffff; --fg:#1b1f2a; --muted:#6b7080; --line:#e3e1da;
-  --accent:#1f2a44; --accent-fg:#ffffff;
-  --ok:#1d7a4a; --ok-bg:#e6f4ec; --warn:#9a6a00; --warn-bg:#fbf1d6; --none:#8a8f9c; --none-bg:#eeeeea;
-  --prod:#5b3a8c; --prod-bg:#efe8f8; --transit:#0b6e8f; --transit-bg:#e2f1f7;
-  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  /* The standard look shared with Ads Control, Sales, Threads, Production and Attendance: charcoal on warm neutrals, Poppins, sand marker. */
+  --bg:#f5f5f5; --card:#ffffff; --fg:#282828; --muted:#6b6b6b; --line:#dfdfdf;
+  --accent:#282828; --accent-fg:#ffffff; --rail:#282828; --rail-fg:#ffffff; --rail-muted:#c9c9c9; --mark:#e9dcc8;
+  --ok:#12734a; --ok-bg:#dff3e8; --warn:#8a5a00; --warn-bg:#fbefd2; --none:#8a8a8a; --none-bg:#ececec;
+  --prod:#7a3aa3; --prod-bg:#f0e3f8; --transit:#2c6aa8; --transit-bg:#e0ecfb;
+  --sans:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
+/* Dark: follows the phone unless the person picked Light or Dark with the Theme button. */
 @media (prefers-color-scheme:dark){
-  :root{ --bg:#14161c; --card:#1d2029; --fg:#eef0f4; --muted:#9aa0ae; --line:#2c303b;
-    --accent:#c9d4ee; --accent-fg:#14161c;
-    --ok:#6fd49a; --ok-bg:#16301f; --warn:#f0c15a; --warn-bg:#3a2d10; --none:#8a8f9c; --none-bg:#262932;
-    --prod:#c8aef0; --prod-bg:#2b2240; --transit:#7fcbe8; --transit-bg:#10303d; color-scheme:dark; }
+  :root:not([data-theme="light"]){ --bg:#121212; --card:#1c1c1c; --fg:#f2f2f2; --muted:#a3a3a3; --line:#333333;
+    --accent:#f2f2f2; --accent-fg:#1c1c1c; --rail:#0b0b0b;
+    --ok:#6fdca6; --ok-bg:#123a2a; --warn:#f2c56b; --warn-bg:#40300c; --none:#8a8a8a; --none-bg:#2a2a2a;
+    --prod:#d6a6f2; --prod-bg:#3a2149; --transit:#8db8e8; --transit-bg:#16304f; color-scheme:dark; }
 }
+:root[data-theme="dark"]{ --bg:#121212; --card:#1c1c1c; --fg:#f2f2f2; --muted:#a3a3a3; --line:#333333;
+    --accent:#f2f2f2; --accent-fg:#1c1c1c; --rail:#0b0b0b;
+    --ok:#6fdca6; --ok-bg:#123a2a; --warn:#f2c56b; --warn-bg:#40300c; --none:#8a8a8a; --none-bg:#2a2a2a;
+    --prod:#d6a6f2; --prod-bg:#3a2149; --transit:#8db8e8; --transit-bg:#16304f; color-scheme:dark; }
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
@@ -37,18 +47,19 @@ button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 .app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
 
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;background:var(--rail);color:var(--rail-fg);padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
-.brand{font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:12px;color:var(--muted)}
-.store-btn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;display:flex;gap:6px;align-items:center;max-width:60%}
+.brand{font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:12px;color:var(--rail-fg);display:flex;align-items:center;gap:8px;flex:1;min-width:0;white-space:nowrap}
+.brand:before{content:"";width:4px;height:18px;border-radius:2px;background:var(--mark);flex:none}
+.store-btn,.theme-btn{border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--rail-fg);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;display:flex;gap:6px;align-items:center;max-width:46%;white-space:nowrap}
 .store-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .searchrow{display:flex;gap:8px}
-.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-width:0}
+.search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-width:0}
 .search input{flex:1;border:0;background:transparent;padding:12px 0;outline:none;min-width:0;font-size:16px}
 .search input::placeholder{color:var(--muted)}
 .clear{border:0;background:transparent;color:var(--muted);padding:6px;display:none}
 .search.has .clear{display:block}
-.scan-btn{border:0;background:var(--accent);color:var(--accent-fg);border-radius:12px;padding:0 14px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.scan-btn{border:0;background:var(--mark);color:#282828;border-radius:12px;padding:0 14px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .scan-btn svg{width:20px;height:20px}
 .photo-btn{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;padding:0 12px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .photo-btn svg{width:20px;height:20px}
@@ -60,7 +71,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + 
 .photo-hdr div{font-size:13px;color:var(--muted)}
 .photo-hdr b{display:block;color:var(--fg);font-size:15px;font-weight:600}
 .hero{width:100%;max-width:220px;aspect-ratio:3/4;object-fit:cover;border-radius:12px;margin:8px 0 10px;background:var(--none-bg)}
-.fresh{font-size:12px;color:var(--muted);margin-top:8px;display:flex;gap:6px;align-items:center}
+.fresh{font-size:12px;color:var(--rail-muted);margin-top:8px;display:flex;gap:6px;align-items:center}
 .fresh .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .fresh.stale .dot{background:var(--warn)}
 .fresh.sample .dot{background:var(--none)}
@@ -203,6 +214,7 @@ td .t{color:var(--transit);font-size:11px;display:block;line-height:1}
 <header>
   <div class="top">
     <div class="brand">Mulmul · Stock</div>
+    <button class="theme-btn" id="themeBtn" type="button" title="Theme: Auto follows this phone">Auto</button>
     <button class="store-btn" id="storeBtn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6"/></svg><span id="storeName">Choose your store</span></button>
   </div>
   <div class="searchrow">
@@ -260,6 +272,10 @@ const SIZE_ORDER = ["XXS","XS","S","M","L","XL","XXL","2XL","3XL","4XL","FS","FR
 const $ = s => document.querySelector(s);
 const main = $("#main"), q = $("#q");
 let locations = [], myStores = [], lastSearch = "", sampleMode = false, onlyMine = false;
+// Theme button: Auto follows the phone; Light and Dark are remembered on this phone.
+{ let t = null; try { t = localStorage.getItem("theme"); } catch {} if (t !== "light" && t !== "dark") t = "auto";
+  const b = document.getElementById("themeBtn"); b.textContent = { auto: "Auto", light: "Light", dark: "Dark" }[t];
+  b.onclick = () => { const n = { auto: "light", light: "dark", dark: "auto" }[t]; try { n === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", n); } catch {} location.reload(); }; }
 try { const v = localStorage.getItem("mulmul.stores") || localStorage.getItem("mulmul.store") || ""; myStores = v.split(",").filter(Boolean); } catch {}
 const isMine = code => myStores.includes(code);
 

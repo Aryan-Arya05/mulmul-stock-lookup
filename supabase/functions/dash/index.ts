@@ -10,7 +10,7 @@ const DASHBOARD = "sales";
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const ORIGINS = new Set(["https://aryan-arya05.github.io", "https://sales.mulmul.co", "https://threads.mulmul.co"]);
+const ORIGINS = new Set(["https://aryan-arya05.github.io", "https://sales.mulmul.co", "https://threads.mulmul.co", "https://home.mulmul.co"]);
 const RPCS = new Set(["dashboard_inward_stores", "dashboard_inwards", "dashboard_period", "dashboard_period_daily", "dashboard_products",
   "dashboard_stock_aging", "dashboard_stock_aging_detail", "dashboard_stock_intransit", "dashboard_stock_transfers",
   "dashboard_store_totals", "dashboard_stores", "dashboard_weekly", "dashboard_dist_overview_cached", "dashboard_dist_plan",

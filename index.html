@@ -300,6 +300,9 @@ async function boot() {
   } catch (e) { main.innerHTML = `<div class="err">Can't reach the stock database. Check internet and reload.<br><small>${esc(e.message)}</small></div>`; return; }
   renderStoreBtn();
   buildStoreList();
+  // Usage tracking: this app has no sign-in, so it records one open per browser session against the chosen store(s), not a person.
+  try { if (!sessionStorage.getItem("mm_open")) { sessionStorage.setItem("mm_open", "1");
+    fetch("https://zcnthnhdwdtxalijrcik.supabase.co/rest/v1/rpc/log_stock_open", { method: "POST", headers: { apikey: "sb_publishable_FWivcWTl1QYFEXl5A6akMA_V2hbQcSD", Authorization: "Bearer sb_publishable_FWivcWTl1QYFEXl5A6akMA_V2hbQcSD", "Content-Type": "application/json" }, body: JSON.stringify({ p_stores: myStores.join(",") }) }).catch(() => {}); } } catch {}
   if (!myStores.length) openStoreModal();
   freshness();
   const h = decodeURIComponent(location.hash.slice(1));

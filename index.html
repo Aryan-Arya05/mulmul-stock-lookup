@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="stock">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
 <script>
 /* Light or dark, if this person chose one with the Theme button; otherwise the page follows the phone. */
 (function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}})();
@@ -209,6 +209,8 @@ td .t{color:var(--transit);font-size:11px;display:block;line-height:1}
 .spin{color:var(--muted);text-align:center;padding:24px}
 @media (prefers-reduced-motion:no-preference){ .row,.chip{transition:transform .08s} .row:active,.chip:active{transform:scale(.985)} }
 </style>
+<!-- The shared Mulmul look: colours, typeface, frosted panels. Kept in one file so it is changed once for every app. -->
+<link rel="stylesheet" href="https://home.mulmul.co/theme.css">
 </head>
 <body>
 <div class="app">

@@ -94,6 +94,9 @@ async function vin(path, body, attempt = 1) {
   return data;
 }
 
+// GitHub's runners keep UTC time. Vinculum reads fromDate/toDate as India time, so without this the window
+// ended 5.5 hours before "now" and the morning's orders stayed out until the afternoon.
+process.env.TZ = "Asia/Kolkata";
 const pad = n => String(n).padStart(2, "0");
 const fmtIST = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 

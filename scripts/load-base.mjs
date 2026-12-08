@@ -53,6 +53,16 @@ try {
     .map(r => ({ sku: r.sku, location_code: r.location_code, bin: r.bin || "", qty: Number(r.qty), synced_at: runStart }));
   log(`inventory: ${inv.length}`);
   await upsert("inventory", inv, "sku,location_code,bin");
+
+  // Stock for SKUs the product export does not list yet (new styles still in production) had no product row,
+  // so those styles showed no name, stock or sales. Add a bare row for each; rows that already exist are left
+  // alone, and the hourly stock sync fills in the name and price for any product without an MRP.
+  const listed = new Set(products.map(p => p.sku));
+  const stubs = [...new Set(inv.map(r => r.sku))].filter(s => !listed.has(s))
+    .map(sku => ({ sku, style_code: (/^([A-Z]+\d+)/.exec(sku) || [, sku])[1], updated_at: new Date(0).toISOString() }));
+  for (let i = 0; i < stubs.length; i += 2000)
+    await sb("products?on_conflict=sku", { method: "POST", body: stubs.slice(i, i + 2000), prefer: "resolution=ignore-duplicates,return=minimal" });
+  log(`products added for stock the product export does not list: up to ${stubs.length}`);
   await sb(`inventory?synced_at=lt.${encodeURIComponent(runStart)}`, { method: "DELETE", prefer: "return=minimal" });
   await sb(`sync_runs?id=eq.${run.id}`, { method: "PATCH", body: { status: "ok", finished_at: new Date().toISOString(), rows_upserted: inv.length, progress: `base load: ${products.length} products, ${inv.length} inventory rows` } });
   log("done");

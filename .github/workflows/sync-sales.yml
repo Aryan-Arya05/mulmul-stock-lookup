@@ -54,8 +54,10 @@ jobs:
           VINCULUM_API_KEY: ${{ secrets.VINCULUM_API_KEY }}
           VINCULUM_API_OWNER: ceo
           VINCULUM_ORG_ID: MULM
+          CUSTOMER_KEY_SALT: ${{ secrets.CUSTOMER_KEY_SALT }}
           SUPABASE_URL: https://idhtjxirqvaensqhozdc.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           PROBE: ${{ inputs.probe == true && '1' || '' }}
+          PROBE_CUSTOMERS: ${{ inputs.probe == true && '1' || '' }}
           FROM_DATE: ${{ inputs.from_date }}
           TO_DATE: ${{ inputs.to_date }}

@@ -184,6 +184,44 @@ async function flushSto() {
   } catch (e) { log("WARNING: could not save transfer orders:", e.message.slice(0, 200)); }
 }
 
+// ---------- order headers with a customer key (order_heads) ----------
+// For new customers, repeat rate and lifetime value (Mulmul Home > Business). The phone number or email on the bill is
+// turned into a one-way keyed hash and only that hash is stored, so the same person matches across stores and online
+// without the database holding the number. Needs the CUSTOMER_KEY_SALT secret; without it nothing is captured.
+import { createHmac } from "node:crypto";
+const KEY_SALT = process.env.CUSTOMER_KEY_SALT || "";
+const HEADS_ONLY = process.env.HEADS_ONLY === "1";      // history walk that writes order_heads only (never sale_lines)
+const headBuf = new Map();
+const headStats = { orders: 0, phone: 0, email: 0, none: 0 };
+function customerKey(o) {
+  for (const f of ["billPhone1", "shipPhone1", "billPhone2", "shipPhone2"]) {
+    let d = String(o[f] ?? "").replace(/\D/g, "").replace(/^0+/, "");
+    if (d.length > 10 && d.startsWith("91")) d = d.slice(-10);                 // +91 / 91 prefix on Indian numbers
+    if (d.length < 8 || d.length > 15 || /^(\d)\1+$/.test(d) || /^(1234567890|9876543210|0123456789)$/.test(d)) continue;
+    return { key: createHmac("sha256", KEY_SALT).update("p:" + d).digest("hex").slice(0, 32), type: "phone" };
+  }
+  for (const f of ["billEmail1", "shipEmail1"]) {
+    const e = String(o[f] ?? "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /@(mulmul\.co|shopmulmul\.com)$/.test(e)) continue;
+    return { key: createHmac("sha256", KEY_SALT).update("e:" + e).digest("hex").slice(0, 32), type: "email" };
+  }
+  return { key: null, type: null };
+}
+function captureHead(o, h) {
+  if (!KEY_SALT) return;
+  const c = customerKey(o);
+  headStats.orders++; headStats[c.type || "none"]++;
+  headBuf.set(h.order_no, { source: "vinculum", ...h, order_amount: Number(pick(o, "orderAmount")) || null,
+    cust_key: c.key, key_type: c.type, synced_at: new Date().toISOString() });
+}
+// Never let header capture break the sales sync.
+async function flushHeads() {
+  if (!headBuf.size) return;
+  const rows = [...headBuf.values()]; headBuf.clear();
+  try { await upsert("order_heads", rows, "source,order_no"); log(`  customers: ${rows.length} order headers`); }
+  catch (e) { log("WARNING: could not save order headers:", e.message.slice(0, 200)); }
+}
+
 function flatten(orders) {
   const rows = [];
   for (const o of orders) {
@@ -208,6 +246,10 @@ function flatten(orders) {
     const prefix = (orderNo.match(/^[A-Z]+/) || [""])[0];
     const orderDate = parseVinDate(pick(o, "orderDate", "order_date", "createdDate"));
     if (!orderDate) continue;
+    captureHead(o, { order_no: orderNo, order_date: orderDate, channel: isOnline ? "Online" : "Store",
+      channel_code: isOnline ? channelCode : (channelCode || null), location_code: isOnline ? null : (loc || prefix || null),
+      currency: pick(o, "currency", "currencyCode", "orderCurrency") || (ONLINE_CHANNELS[channelCode] || "INR"),
+      status: oStatus, is_sale: SALE_STATUSES.has(norm) });
     for (const it of items) {
       const sku = String(pick(it, "skuCode", "sku", "skucode") || "").trim();
       if (!sku) continue;
@@ -296,8 +338,15 @@ if (PROBE) {
         console.log("order keys:", Object.keys(orders[0]));
         const items = pick(orders[0], "items", "orderItems", "lineItems") || [];
         if (items.length) console.log("line keys:", Object.keys(items[0]));
-        console.log(JSON.stringify(orders[0], null, 1).slice(0, 2500));
+        // The run log of a public repository is public: never print who the customer is.
+        console.log(JSON.stringify(orders[0], (k, v) => /phone|email|name|address|pincode|gstin|landmark|latitude|longitude|geo/i.test(k) && v ? "(hidden)" : v, 1).slice(0, 2500));
         console.log("flattened:", JSON.stringify(flatten(orders.slice(0, 1)), null, 1).slice(0, 1200));
+        if (process.env.PROBE_CUSTOMERS === "1") {
+          flatten(orders);
+          console.log(`customer key on ${orders.length} orders: ${JSON.stringify(headStats)}; salt ${KEY_SALT ? "set" : "MISSING"}`);
+          const by = {}; for (const h of headBuf.values()) { const k = h.channel + (h.channel === "Online" ? " " + h.channel_code : ""); (by[k] = by[k] || { orders: 0, keyed: 0 }).orders++; if (h.cust_key) by[k].keyed++; }
+          console.log("by channel:", JSON.stringify(by));
+        }
         console.log(`\nWINNER: endpoint=${ep} body=${name}`);
         process.exit(0);
       }
@@ -313,8 +362,10 @@ if (process.env.BACKFILL === "1") {
   const BUDGET_MS = Number(process.env.BACKFILL_BUDGET_MIN || 300) * 60000;
   const EMPTY_STOP = Number(process.env.BACKFILL_EMPTY_WINDOWS || 26);      // ~6 months of empty windows = end of history
   const t0 = Date.now();
-  const bset = patch => sb("sync_state?on_conflict=job", { method: "POST", body: [{ job: "vinculum_backfill", ...patch }], prefer: "resolution=merge-duplicates,return=minimal" });
-  const [st] = await sb("sync_state?job=eq.vinculum_backfill&select=*");
+  const BF_JOB = HEADS_ONLY ? "vinculum_heads_backfill" : "vinculum_backfill";
+  if (HEADS_ONLY && !KEY_SALT) { console.error("HEADS_ONLY needs the CUSTOMER_KEY_SALT secret"); process.exit(1); }
+  const bset = patch => sb("sync_state?on_conflict=job", { method: "POST", body: [{ job: BF_JOB, ...patch }], prefer: "resolution=merge-duplicates,return=minimal" });
+  const [st] = await sb(`sync_state?job=eq.${BF_JOB}&select=*`);
   if (st?.status === "done") { log("backfill already complete:", st.detail); process.exit(0); }
   let cursor = st?.watermark ? new Date(st.watermark) : parseDMY(process.env.BACKFILL_START || "20/09/2026");
   let empties = Number((st?.detail || "").match(/empties=(\d+)/)?.[1] || 0);
@@ -357,8 +408,9 @@ if (process.env.BACKFILL === "1") {
       const we = new Date(cursor.getTime() - 1000), ws = new Date(cursor.getTime() - BF_WINDOW_DAYS * 86400000);
       const orders = await fetchWindow(ws, we);
       const rows = flatten(orders);
-      await flushSto();
-      if (rows.length) await upsert("sale_lines", rows, "source,order_no,sku,line_key");
+      if (HEADS_ONLY) { stoBuf.orders.clear(); stoBuf.lines.clear(); } else await flushSto();
+      await flushHeads();
+      if (rows.length && !HEADS_ONLY) await upsert("sale_lines", rows, "source,order_no,sku,line_key");
       empties = orders.length ? 0 : empties + 1;
       total += rows.length; windows++;
       cursor = ws;
@@ -367,7 +419,7 @@ if (process.env.BACKFILL === "1") {
     }
     const done = empties >= EMPTY_STOP || (STOP_AT && cursor <= STOP_AT);
     await bset({ status: done ? "done" : "paused", last_run: new Date().toISOString(), watermark: cursor.toISOString(), detail: `${done ? "complete" : "budget reached"} at ${fmtIST(cursor).slice(0, 10)}; last run ${total} lines; empties=${empties}${skipped.length ? `; skipped days: ${skipped.join(",")}` : ""}` });
-    await fetch(`${SUPABASE_URL}/functions/v1/publish-snapshot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(e => log("snapshot publish skipped:", e.message));
+    if (!HEADS_ONLY) await fetch(`${SUPABASE_URL}/functions/v1/publish-snapshot`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(e => log("snapshot publish skipped:", e.message));
     log(done ? "BACKFILL COMPLETE" : "budget reached; will continue next run");
     process.exit(0);
   } catch (e) {
@@ -413,6 +465,7 @@ try {
       for (const r of rows) { const d = new Date(r.order_date); if (d > maxSeen) maxSeen = d; }
     }
     await flushSto();                                                        // transfer orders captured by flatten()
+    await flushHeads();                                                      // order headers with the customer key
     await setState({ detail: `written ${total} lines; through ${fmtIST(we)}` });
   }
   // Watermark = end of the window actually fetched (status-update time), not max order date.

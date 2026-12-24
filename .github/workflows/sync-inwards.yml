@@ -2,6 +2,7 @@ name: Sync stock inwards (Vinculum adjustments, for stock aging)
 on:
   schedule:
     - cron: "37 20 * * *"            # daily 02:07 IST: adjustments since the last run
+    - cron: "7 3-14 * * *"           # hourly 08:37-19:37 IST, so the dispatch alert (12-24 h after receipt) sees inwards the same day
   workflow_dispatch:
     inputs:
       backfill:

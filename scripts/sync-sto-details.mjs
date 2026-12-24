@@ -144,8 +144,8 @@ const setState = patch => sb("sync_state?on_conflict=job", { method: "POST", bod
 
 // ---------- main ----------
 try {
-  // never-fetched transfers first, then the stale ones
-  const todo = (await sb(`v_sto_details_todo?select=order_no&order=never_fetched.desc,order_no&limit=${MAX_ORDERS}`)).map(r => r.order_no);
+  // never-fetched transfers first, then the ones checked longest ago (so every shipped transfer gets re-checked for receipts in turn)
+  const todo = (await sb(`v_sto_details_todo?select=order_no&order=never_fetched.desc,fetched_at.asc.nullsfirst,order_no&limit=${MAX_ORDERS}`)).map(r => r.order_no);
   log(`${todo.length} transfers to look up (cap ${MAX_ORDERS})`);
   let written = 0, looked = 0;
   for (let i = 0; i < todo.length; i += PER_CALL) {

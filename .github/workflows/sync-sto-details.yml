@@ -6,7 +6,7 @@ on:
     inputs:
       max_orders:
         description: "Most transfers to look up in this run (20 per API call)"
-        default: "400"
+        default: "1500"
 permissions:
   contents: read
 concurrency: { group: sto-details, cancel-in-progress: false }
@@ -21,7 +21,7 @@ jobs:
       - name: Vinculum stoDetails -> sto_details
         run: node scripts/sync-sto-details.mjs
         env:
-          MAX_ORDERS: ${{ inputs.max_orders || '400' }}
+          MAX_ORDERS: ${{ inputs.max_orders || '1500' }}
           VINCULUM_API_KEY: ${{ secrets.VINCULUM_API_KEY }}
           VINCULUM_API_OWNER: ceo
           VINCULUM_ORG_ID: MULM
